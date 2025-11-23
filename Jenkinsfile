@@ -2,13 +2,69 @@ pipeline {
   agent any
 
   parameters {
-    choice choices: ['javaapp-pipeline', 'javaapp-standalone', 'javaapp-tomcat'], name: 'folder'
+    activeChoice(
+      name: 'File_Category',
+      choiceType: 'PT_RADIO',
+      description: 'Choose a file category (folder)',
+      script: [
+        $class: 'GroovyScript',
+        script: [
+          script: 'return ["javaapp-pipeline", "javaapp-standalone", "javaapp-tomcat"]'
+        ]
+      ]
+    )
+
+    reactiveChoice(
+      name: 'SelectedTests',
+      choiceType: 'PT_CHECKBOX',
+      description: 'Select specific file types for this category',
+      script: [
+        $class: 'GroovyScript',
+        script: [
+          script: '''
+            if (File_Category.equals('javaapp-pipeline')) {
+                return ['jar', 'war', 'ear']
+            } else if (File_Category.equals('javaapp-standalone')) {
+                return ['jar', 'war', 'ear']
+            } else if (File_Category.equals('javaapp-tomcat')) {
+                return ['jar', 'war', 'ear']
+            } else {
+                return ['No tests available']
+            }
+          '''
+        ]
+      ],
+      referencedParameters: 'File_Category'
+    )
+
+    activeChoiceHtml(
+      name: 'SummaryMessage',
+      choiceType: 'ET_FORMATTED_HTML',
+      description: 'Summary of your selections',
+      script: [
+        $class: 'GroovyScript',
+        script: [
+          script: '''
+            return "<div style='padding:10px; background:#e8f5e9; border:2px solid #4caf50;'><b>File Category (Folder):</b> " + File_Category + "<br><b>Selected File Types:</b> " + SelectedTests + "</div>"
+          '''
+        ]
+      ],
+      referencedParameters: 'File_Category,SelectedTests'
+    )
   }
 
   stages {
     stage('Checkout') {
       steps {
-        git 'https://github.com/prashanth0996/jenkins.git'
+        git ' https://github.com/prashanth0996/try-Multi.git'
+      }
+    }
+
+    stage('Show Parameters') {
+      steps {
+        echo "Folder selected: ${params.File_Category}"
+        echo "File types selected: ${params.SelectedTests}"
+        echo "Summary: ${params.SummaryMessage}"
       }
     }
 
@@ -16,7 +72,7 @@ pipeline {
       steps {
         sh """
           echo "The test is started"
-          cd ${folder}
+          cd ${params.File_Category}
           mvn clean test
         """
       }
@@ -26,16 +82,16 @@ pipeline {
       steps {
         sh """
           echo "The build is started"
-          cd ${folder}
+          cd ${params.File_Category}
           mvn clean package -DskipTests
         """
       }
     }
 
-stage('Code Analysis') {
+  stage('Code Analysis') {
 
                         steps {
-                withSonarQubeEnv('sonar') {
+                withSonarQubeEnv('Sonar') {
                     sh '''
                         cd ${folder} && pwd
                         mvn clean verify sonar:sonar \
@@ -46,29 +102,12 @@ stage('Code Analysis') {
             }
         }
 
+  stage ('Manual Approval' ) {
 
-stage('Upload to Artifactory') {
-    when {
+when {
         branch 'main'
           }
-              steps {
-                rtUpload(
-                    serverId: 'Jfrog',
-                    spec: '''{
-                        "files": [{
-                            "pattern": "${folder}/target/*.*ar",
-                            "target": "Maven/2.${BUILD_NUMBER}/"
-                        }]
-                    }'''
-                )
-            }
-        }  
 
-
-stage ('Manual Approval' ) {
-	when {
-        branch 'main'
-          }
      options{ 
         timeout( time: 1 , unit: 'MINUTES') 
       }
@@ -76,7 +115,7 @@ stage ('Manual Approval' ) {
        input 'Approval for the Deploy'
 	}
 	}
-   
+
 
 stage ('Deploy') {
  when {
@@ -91,15 +130,14 @@ stage ('Deploy') {
           """
 	}
 	}
+ }
 
 
 
-  }
-post {
+  post {
     always {
       echo "Clean the work space after post build"
       cleanWs()
     }
   }
-
 }
