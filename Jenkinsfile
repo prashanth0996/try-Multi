@@ -56,7 +56,7 @@ pipeline {
   stages {
     stage('Checkout') {
       steps {
-        git ' https://github.com/prashanth0996/try-Multi.git'
+        git 'https://github.com/prashanth0996/try-Multi.git'
       }
     }
 
